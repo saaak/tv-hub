@@ -1,0 +1,16 @@
+appname               = __APPNAME__
+version               = __VERSION__
+display_name          = TVHub
+desc                  = 监控电视 / Android 盒子上的开源应用更新：跟踪 GitHub Release，按设备 ABI 选择 APK，并通过 ADB 自动安装
+source                = thirdparty
+platform              = __PLATFORM__
+maintainer            = saaak
+maintainer_url        = https://github.com/saaak/tv-hub
+distributor           = saaak
+distributor_url       = https://github.com/saaak/tv-hub
+os_min_version        = 1.2.1200
+desktop_uidir         = ui
+desktop_applaunchname = __APPNAME__.main
+service_port          = 8026
+checkport             = true
+ctl_stop              = true

@@ -1,0 +1,41 @@
+# app-hub 配置示例。复制为 config.yaml 再修改（不要提交到 git）。
+# 值里可以用 ${VAR} 引用环境变量。
+
+server:
+  # Web 管理界面 / API
+  listen: ":8026"
+  # 局域网里访问页面的地址（可选，用于说明）
+  base_url: "http://nas.local:8026"
+  # 通过飞牛统一网关访问时的公开路径前缀，例如 /app/tv-hub；直接跑端口时留空
+  gateway_prefix: ""
+
+storage:
+  path: "/app/data/apphub.db"
+  # 下载的 APK 暂存目录，安装成功后会删除
+  downloads_dir: "/app/data/downloads"
+
+adb:
+  # 容器内需要 android-tools-adb；宿主机直接跑时填 adb 的路径
+  binary: "adb"
+  # 单条 adb 命令超时（秒）；读取应用列表会适当放宽
+  timeout_sec: 30
+  # adb install 超时（秒）
+  install_timeout_sec: 900
+
+poll:
+  # 定时检查已监控应用的间隔（秒），最小 30
+  interval_sec: 300
+
+# 出站代理：访问 github.com / 下载 APK / 调用 AI 时使用。
+# 支持 http://、https://、socks5://，留空表示直连。网页「设置」里保存的值会覆盖这里。
+proxy:
+  url: ""
+
+ai:
+  # 是否允许「AI 判断版本资产」。还需要在应用监控配置里勾选「AI 判断」。
+  enabled: false
+  # 任何 OpenAI 兼容的 /chat/completions 端点
+  base_url: "http://127.0.0.1:8317/v1"
+  api_key: ""
+  model: "gemini-2.5-flash"
+  timeout_sec: 30

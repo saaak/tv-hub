@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "__APPNAME__.main": {
+      "title": "TVHub",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/__APPNAME__",
+      "gatewaySocket": "app.sock",
+      "url": "/app/__APPNAME__",
+      "allUsers": false
+    }
+  }
+}

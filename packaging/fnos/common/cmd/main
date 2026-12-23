@@ -1,0 +1,151 @@
+#!/bin/bash
+
+LOG_FILE="${TRIM_PKGVAR}/app.log"
+PID_FILE="${TRIM_PKGVAR}/app.pid"
+APP_DIR="${TRIM_APPDEST}/server"
+BIN="${APP_DIR}/tvhub"
+DATA_DIR="${TRIM_DATA_SHARE_PATHS%%:*}"
+if [ -z "${DATA_DIR}" ]; then
+    DATA_DIR="${TRIM_PKGVAR}/data"
+fi
+CONFIG_FILE="${DATA_DIR}/config.yaml"
+GATEWAY_PREFIX="/app/__APPNAME__"
+
+# adb 使用应用用户的可写 HOME 保存密钥和 adb server 状态，并错开默认 5037 端口。
+export HOME="${TRIM_PKGHOME:-${TRIM_PKGVAR}/home}"
+export LD_LIBRARY_PATH="${APP_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+export ANDROID_ADB_SERVER_PORT="${ANDROID_ADB_SERVER_PORT:-5038}"
+
+log_msg() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
+}
+
+fail_msg() {
+    log_msg "$1"
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        echo "$1" > "${TRIM_TEMP_LOGFILE}" 2>/dev/null || true
+    fi
+}
+
+check_process() {
+    local pid="$1"
+    [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null
+}
+
+status_app() {
+    if [ -f "${PID_FILE}" ]; then
+        local pid
+        pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+        if check_process "${pid}"; then
+            return 0
+        fi
+        rm -f "${PID_FILE}"
+    fi
+    return 1
+}
+
+ensure_config() {
+    mkdir -p "${HOME}" 2>> "${LOG_FILE}" || {
+        fail_msg "无法创建应用主目录：${HOME}"
+        return 1
+    }
+    if [ -f "${CONFIG_FILE}" ]; then
+        return 0
+    fi
+    if [ ! -f "${APP_DIR}/config.yaml" ]; then
+        fail_msg "缺少配置模板：${APP_DIR}/config.yaml"
+        return 1
+    fi
+    mkdir -p "${DATA_DIR}" 2>> "${LOG_FILE}" || {
+        fail_msg "无法创建数据目录：${DATA_DIR}"
+        return 1
+    }
+    sed -e "s|__DATA_DIR__|${DATA_DIR}|g" \
+        -e "s|__APP_DIR__|${APP_DIR}|g" \
+        "${APP_DIR}/config.yaml" > "${CONFIG_FILE}" || {
+        fail_msg "无法写入配置文件：${CONFIG_FILE}"
+        return 1
+    }
+    chmod 600 "${CONFIG_FILE}" 2>/dev/null || true
+    log_msg "created default config: ${CONFIG_FILE}"
+    return 0
+}
+
+start_app() {
+    if status_app; then
+        return 0
+    fi
+    if [ ! -x "${BIN}" ]; then
+        fail_msg "找不到可执行文件：${BIN}"
+        return 1
+    fi
+    if ! ensure_config; then
+        return 1
+    fi
+
+    log_msg "Starting tvhub ..."
+    cd "${APP_DIR}" || return 1
+    local gateway_args=()
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        gateway_args=(-gateway-socket "${TRIM_APPDEST}/app.sock" -gateway-prefix "${GATEWAY_PREFIX}")
+    fi
+    "${BIN}" -config "${CONFIG_FILE}" "${gateway_args[@]}" >> "${LOG_FILE}" 2>&1 &
+    local pid=$!
+    printf '%s' "${pid}" > "${PID_FILE}"
+
+    sleep 2
+    if ! check_process "${pid}"; then
+        rm -f "${PID_FILE}"
+        local detail
+        detail="$(tail -n 15 "${LOG_FILE}" 2>/dev/null | tr '\n' ' ')"
+        fail_msg "TVHub 启动失败，请检查配置和端口。日志：${detail}"
+        return 1
+    fi
+    log_msg "tvhub started (pid ${pid})"
+    return 0
+}
+
+stop_app() {
+    log_msg "Stopping tvhub ..."
+    if [ -f "${PID_FILE}" ]; then
+        local pid
+        pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+        if check_process "${pid}"; then
+            kill -TERM "${pid}" >> "${LOG_FILE}" 2>&1 || true
+            local count=0
+            while check_process "${pid}" && [ "${count}" -lt 10 ]; do
+                sleep 1
+                count=$((count + 1))
+            done
+            if check_process "${pid}"; then
+                kill -KILL "${pid}" >> "${LOG_FILE}" 2>&1 || true
+                sleep 1
+            fi
+        fi
+        rm -f "${PID_FILE}"
+    fi
+    if [ -x "${APP_DIR}/adb" ]; then
+        "${APP_DIR}/adb" kill-server >> "${LOG_FILE}" 2>&1 || true
+    fi
+    rm -f "${TRIM_APPDEST}/app.sock"
+    return 0
+}
+
+case "$1" in
+    start)
+        start_app || exit 1
+        ;;
+    stop)
+        stop_app
+        ;;
+    status)
+        if status_app; then
+            exit 0
+        fi
+        exit 3
+        ;;
+    *)
+        fail_msg "Unknown command: $1"
+        exit 1
+        ;;
+esac

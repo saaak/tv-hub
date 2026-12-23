@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TVHub · 电视开源应用更新</title>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">TVHub <span class="brand-sub">电视 / Android 盒子开源应用更新</span> <span id="version" class="muted"></span></div>
+    <nav class="tabs" aria-label="主导航">
+      <button class="tab active" data-tab="devices">设备</button>
+      <button class="tab" data-tab="apps">应用</button>
+      <button class="tab" data-tab="updates">更新 <span id="update-badge" class="nav-badge" hidden></span></button>
+      <button class="tab" data-tab="install">安装</button>
+      <button class="tab" data-tab="settings">设置</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="tab-devices" class="panel active">
+      <div id="onboarding" class="onboarding card" hidden>
+        <h2>三步开始监控电视应用更新</h2>
+        <ol class="steps">
+          <li>
+            <b>连接电视 / 盒子</b>
+            <span>在设备「开发者选项」里打开网络调试（或 USB 调试），并允许本机的调试请求。点击「添加设备」填写 IP:端口；Android 11+ 的无线调试还需要屏幕上的配对端口和配对码。</span>
+          </li>
+          <li>
+            <b>读取并勾选应用</b>
+            <span>连接后会读取设备信息与已安装应用，读完立即释放 ADB 连接。到「应用」页搜索并勾选要监控的应用，填入它对应的 GitHub 仓库（owner/repo）。</span>
+          </li>
+          <li>
+            <b>定时检查并安装</b>
+            <span>服务按间隔检查最新 Release，根据设备 ABI（arm64-v8a / armeabi-v7a 等）选择 APK。可以在「更新」页手动安装，也可以勾选自动安装。</span>
+          </li>
+        </ol>
+      </div>
+      <div class="toolbar">
+        <button id="add-device" class="btn primary">+ 添加设备</button>
+        <button id="scan-lan" class="btn">扫描局域网</button>
+        <span class="hint">ADB 按需连接：只在读取设备信息、读取应用列表和安装时临时占用，完成后立即释放，不长期占用电视/盒子</span>
+      </div>
+      <div id="device-list" class="card-list"></div>
+      <p id="device-empty" class="empty" hidden>还没有设备，点击「添加设备」开始。</p>
+    </section>
+
+    <section id="tab-apps" class="panel">
+      <div class="toolbar">
+        <select id="app-device-select" class="select" aria-label="选择设备"></select>
+        <input id="app-search" type="search" placeholder="搜索包名 / 版本" autocomplete="off">
+        <select id="app-filter" class="select" aria-label="应用筛选">
+          <option value="user">第三方应用</option>
+          <option value="system">系统应用</option>
+          <option value="monitored">已监控</option>
+          <option value="all">全部应用</option>
+        </select>
+        <button id="refresh-apps" class="btn">刷新列表</button>
+        <span id="apps-hint" class="hint"></span>
+      </div>
+      <div id="app-list" class="app-list"></div>
+      <p id="apps-empty" class="empty" hidden>还没有应用列表</p>
+    </section>
+
+    <section id="tab-updates" class="panel">
+      <div class="toolbar">
+        <button id="check-all" class="btn">检查全部更新</button>
+        <span id="updates-hint" class="hint">定时检查已监控的应用，发现新版本后在这里安装</span>
+      </div>
+      <div id="updates-list" class="update-list"></div>
+      <p id="updates-empty" class="empty" hidden>还没有监控中的应用。到「应用」页勾选应用并填写 GitHub 仓库。</p>
+    </section>
+
+    <section id="tab-install" class="panel">
+      <div class="install-grid">
+        <div class="card">
+          <h3>上传 APK 安装</h3>
+          <label class="field">目标设备
+            <select id="install-device-manual" class="select"></select>
+          </label>
+          <label class="field">选择 APK 文件
+            <input id="install-file" type="file" accept=".apk,application/vnd.android.package-archive">
+          </label>
+          <p class="hint">上传后临时保存并通过 ADB 安装到所选设备，完成后删除文件并释放 ADB 连接。</p>
+          <div class="inline-actions">
+            <button id="upload-install" class="btn primary" type="button">上传并安装</button>
+            <span id="upload-result" class="hint"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>通过 GitHub 链接安装</h3>
+          <label class="field">目标设备
+            <select id="install-device-github" class="select"></select>
+          </label>
+          <label class="field">GitHub 仓库或 Release 链接
+            <input id="install-github-url" placeholder="owner/repo 或 https://github.com/owner/repo/releases/tag/v1.2.3" autocomplete="off">
+          </label>
+          <label class="field">资产关键词过滤（可选）
+            <input id="install-github-filter" placeholder="例如 arm64 / TV / fdroid" autocomplete="off">
+          </label>
+          <label class="check"><input type="checkbox" id="install-github-ai"> AI 选择安装包（需在设置中启用 AI）</label>
+          <label class="check"><input type="checkbox" id="install-github-auto" checked> 安装后加入自动更新（监控此仓库，发现新版本自动安装）</label>
+          <p class="hint">仓库链接安装最新稳定 Release；带 /releases/tag/ 的链接安装指定版本；直接贴 /releases/download/...apk 链接则安装该 APK。加入自动更新后会记住仓库、资产关键词和 AI 选项，按设置的检查间隔自动更新。</p>
+          <div class="inline-actions">
+            <button id="github-install" class="btn primary" type="button">下载并安装</button>
+            <span id="github-result" class="hint"></span>
+          </div>
+        </div>
+      </div>
+      <div id="install-result" class="card install-result" hidden></div>
+    </section>
+
+    <section id="tab-settings" class="panel">
+      <div class="settings-grid">
+        <div class="card">
+          <h3>GitHub 访问</h3>
+          <label class="field">出站代理
+            <input id="set-proxy" placeholder="http://127.0.0.1:7890 或 socks5://..." autocomplete="off">
+          </label>
+          <p class="hint">用于访问 github.com、下载 Release 资产和调用 AI；留空表示直连。</p>
+        </div>
+        <div class="card">
+          <h3>AI 选择安装包</h3>
+          <label class="check"><input type="checkbox" id="set-ai-enabled"> 启用 AI 选择安装包</label>
+          <label class="field">接口地址
+            <input id="set-ai-base" placeholder="http://127.0.0.1:8317/v1" autocomplete="off">
+          </label>
+          <label class="field">API Key
+            <input id="set-ai-key" type="password" placeholder="本地接口可留空" autocomplete="new-password">
+          </label>
+          <label class="field">模型
+            <input id="set-ai-model" placeholder="例如 gpt-4o-mini" autocomplete="off">
+          </label>
+          <p class="hint">只在应用勾选「AI 选择安装包」时调用；AI 失败会自动回退到文件名 ABI 规则。</p>
+          <div class="inline-actions">
+            <button id="test-ai" class="btn" type="button">测试 AI 连接</button>
+            <span id="test-ai-result" class="hint"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>定时检查</h3>
+          <label class="field">检查间隔（秒）
+            <input id="set-poll" type="number" min="30" max="86400" step="30">
+          </label>
+          <p class="hint">默认 300 秒。修改后约半分钟内按新间隔生效。</p>
+        </div>
+      </div>
+      <div class="toolbar settings-actions">
+        <button id="save-settings" class="btn primary">保存设置</button>
+        <span id="settings-version" class="hint"></span>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button id="modal-close" class="icon-btn" aria-label="关闭">×</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="static/app.js"></script>
+</body>
+</html>
